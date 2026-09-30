@@ -6,11 +6,16 @@ import Analytics from "../components/Analytics.astro";
 interface Props {
   title?: string;
   description?: string;
+  // false en páginas cuya URL trae datos sensibles (token, email).
+  analytics?: boolean;
+  noindex?: boolean;
 }
 
 const {
   title = "Oautos — Encuesta",
   description = "Cuéntanos tu experiencia",
+  analytics = true,
+  noindex = false,
 } = Astro.props;
 ---
 
@@ -20,10 +25,12 @@ const {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {!analytics && <meta name="referrer" content="no-referrer" />}
     <link rel="icon" href="src/assets/favicon-oautos.png" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
-    <Analytics />
+    {analytics && <Analytics />}
   </head>
   <body>
     <Navbar />

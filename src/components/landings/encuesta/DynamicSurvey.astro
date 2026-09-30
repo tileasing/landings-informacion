@@ -1,0 +1,493 @@
+---
+import type { DynamicSurveyContent } from "../../../content/encuesta-dinamica";
+
+interface Props {
+  formId: string;
+  endpointBase: string;
+  content: DynamicSurveyContent;
+}
+
+const { formId, endpointBase, content } = Astro.props;
+const { labels, states } = content;
+---
+
+<section
+  id="dynamic-survey"
+  class="bg-[#EDF3FA] min-h-[calc(100dvh-4rem)] flex items-start sm:items-center py-8 lg:py-16"
+>
+  <div class="max-w-[760px] w-full mx-auto px-4 sm:px-5">
+    <!-- Cargando -->
+    <div
+      data-ds-loading
+      class="bg-white rounded-2xl shadow-lg p-6 lg:p-10 animate-pulse"
+      aria-busy="true"
+      aria-label="Cargando encuesta"
+    >
+      <div class="h-7 w-3/4 bg-gray-200 rounded mb-3"></div>
+      <div class="h-4 w-full bg-gray-100 rounded mb-2"></div>
+      <div class="h-4 w-2/3 bg-gray-100 rounded mb-8"></div>
+      <div class="h-5 w-1/2 bg-gray-200 rounded mb-4"></div>
+      <div class="space-y-3">
+        <div class="h-14 bg-gray-100 rounded-xl"></div>
+        <div class="h-14 bg-gray-100 rounded-xl"></div>
+        <div class="h-14 bg-gray-100 rounded-xl"></div>
+      </div>
+    </div>
+
+    <!-- Formulario -->
+    <form
+      data-ds-form
+      class="hidden bg-white rounded-2xl shadow-lg overflow-hidden"
+      novalidate
+    >
+      <div class="px-5 sm:px-6 lg:px-10 pt-6 lg:pt-10">
+        <h1
+          data-ds-title
+          class="text-2xl md:text-3xl font-bold text-gray-900 mb-3 leading-tight"
+        >
+        </h1>
+        <p
+          data-ds-message
+          class="text-base lg:text-lg text-gray-600 leading-relaxed"
+        >
+        </p>
+      </div>
+
+      <div
+        data-ds-questions
+        class="px-5 sm:px-6 lg:px-10 py-6 lg:py-8 space-y-8"
+      >
+      </div>
+
+      <div
+        class="border-t border-gray-100 px-5 sm:px-6 lg:px-10 py-4 bg-gray-50/50"
+      >
+        <p
+          data-ds-form-error
+          class="hidden mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm text-center"
+          role="alert"
+        >
+        </p>
+        <button
+          type="submit"
+          data-ds-submit
+          class="w-full sm:w-auto sm:min-w-[240px] sm:float-right px-8 py-3 rounded-full text-base font-medium transition-all duration-300 border-2 bg-[#117CD9] text-white border-[#117CD9] hover:bg-[#0D5FB3] hover:border-[#0D5FB3] disabled:bg-gray-300 disabled:border-gray-300 disabled:cursor-not-allowed"
+          disabled
+        >
+          {labels.submitFallback}
+        </button>
+        <div class="clear-both"></div>
+      </div>
+    </form>
+
+    <!-- Estados finales (gracias, ya respondida, errores) -->
+    <div
+      data-ds-state
+      class="hidden bg-white rounded-2xl shadow-lg p-8 lg:p-12 text-center"
+      role="status"
+    >
+      <div
+        data-ds-state-icon-ok
+        class="hidden w-16 h-16 mx-auto mb-6 rounded-full bg-primary/10 items-center justify-center"
+      >
+        <svg
+          class="w-8 h-8 text-primary"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M5 13l4 4L19 7"></path>
+        </svg>
+      </div>
+      <div
+        data-ds-state-icon-warn
+        class="hidden w-16 h-16 mx-auto mb-6 rounded-full bg-amber-100 items-center justify-center"
+      >
+        <svg
+          class="w-8 h-8 text-amber-600"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M12 8v4m0 4h.01"></path>
+        </svg>
+      </div>
+      <h2
+        data-ds-state-title
+        class="text-2xl md:text-3xl font-bold text-gray-900 mb-3"
+      >
+      </h2>
+      <p data-ds-state-subtitle class="hidden text-lg text-gray-600"></p>
+      <button
+        type="button"
+        data-ds-retry
+        class="hidden mt-6 px-8 py-3 rounded-full text-base font-medium transition-all duration-300 border-2 bg-[#117CD9] text-white border-[#117CD9] hover:bg-[#0D5FB3] hover:border-[#0D5FB3]"
+      >
+        {labels.retry}
+      </button>
+    </div>
+  </div>
+</section>
+
+<script is:inline define:vars={{ formId, endpointBase, labels, states }}>
+  (() => {
+    const root = document.getElementById("dynamic-survey");
+    if (!root) return;
+
+    const $ = (sel) => root.querySelector(sel);
+    const loadingEl = $("[data-ds-loading]");
+    const formEl = $("[data-ds-form]");
+    const stateEl = $("[data-ds-state]");
+    const questionsEl = $("[data-ds-questions]");
+    const submitBtn = $("[data-ds-submit]");
+    const formErrorEl = $("[data-ds-form-error]");
+    const retryBtn = $("[data-ds-retry]");
+
+    // ─── Parámetros de la URL ────────────────────────────────────────────────
+    // El token se reenvía tal cual: no se decodifica, no se guarda, no se loguea.
+    const qs = new URLSearchParams(window.location.search);
+    const token = qs.get("t") || undefined;
+    const rawEmail = (qs.get("email") || "").trim();
+    const rawSrc = (qs.get("src") || "").trim();
+
+    // Si hay token, solo se manda token. Email/source inválidos (p. ej. un
+    // merge tag sin reemplazar como {{email}}) se omiten.
+    const email =
+      !token && rawEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+        ? rawEmail
+        : undefined;
+    const source =
+      !token && rawSrc && /^[a-zA-Z0-9_-]{1,50}$/.test(rawSrc)
+        ? rawSrc
+        : undefined;
+
+    // Un solo sessionId por carga de pantalla (se reusa en reintentos).
+    const sessionId = (() => {
+      if (window.crypto && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+      }
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    })();
+
+    const endpoint = `${endpointBase}/${encodeURIComponent(formId)}`;
+
+    let survey = null;
+    let submitting = false;
+    const selected = {}; // questionId -> values[]
+
+    // ─── Estados ─────────────────────────────────────────────────────────────
+    function show(el) {
+      [loadingEl, formEl, stateEl].forEach((x) =>
+        x.classList.toggle("hidden", x !== el),
+      );
+    }
+
+    function showState(key, retryFn) {
+      const s = states[key] || states.error;
+      const ok = key === "thanks" || key === "alreadyAnswered";
+      const iconOk = $("[data-ds-state-icon-ok]");
+      const iconWarn = $("[data-ds-state-icon-warn]");
+      iconOk.classList.toggle("hidden", !ok);
+      iconOk.classList.toggle("flex", ok);
+      iconWarn.classList.toggle("hidden", ok);
+      iconWarn.classList.toggle("flex", !ok);
+
+      $("[data-ds-state-title]").textContent = s.title;
+      const sub = $("[data-ds-state-subtitle]");
+      sub.textContent = s.subtitle || "";
+      sub.classList.toggle("hidden", !s.subtitle);
+
+      retryBtn.classList.toggle("hidden", !retryFn);
+      retryBtn.onclick = retryFn || null;
+
+      show(stateEl);
+      stateEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function stateForStatus(status) {
+      if (status === 401 || status === 403) return "invalidLink";
+      if (status === 404) return "notFound";
+      if (status === 409) return "alreadyAnswered";
+      if (status === 429) return "rateLimited";
+      return "error";
+    }
+
+    async function readBody(res) {
+      try {
+        return await res.json();
+      } catch {
+        return null;
+      }
+    }
+
+    function logApiError(context, status, body) {
+      const message = body && body.error && body.error.message;
+      console.error(
+        `[encuesta] ${context} ${status}:`,
+        message || "sin mensaje",
+      );
+    }
+
+    // ─── GET: definición de la encuesta ──────────────────────────────────────
+    async function load() {
+      show(loadingEl);
+      const url = endpoint + (token ? `?t=${encodeURIComponent(token)}` : "");
+
+      let res;
+      try {
+        res = await fetch(url);
+      } catch {
+        showState("error", load);
+        return;
+      }
+
+      const body = await readBody(res);
+      if (!res.ok || !body || !body.data) {
+        logApiError("GET", res.status, body);
+        const key = res.ok ? "error" : stateForStatus(res.status);
+        showState(key, key === "error" ? load : null);
+        return;
+      }
+
+      survey = body.data;
+      if (survey.respondent && survey.respondent.alreadyAnswered) {
+        showState("alreadyAnswered");
+        return;
+      }
+      renderForm();
+    }
+
+    // ─── Formulario ──────────────────────────────────────────────────────────
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+
+    function paintOptions(fieldset) {
+      fieldset.querySelectorAll("[data-ds-option]").forEach((label) => {
+        const input = label.querySelector("input");
+        const on = input.checked;
+        label.classList.toggle("border-primary", on);
+        label.classList.toggle("bg-primary/5", on);
+        label.classList.toggle("border-gray-200", !on);
+        const mark = label.querySelector("[data-ds-mark]");
+        mark.classList.toggle("border-primary", on);
+        mark.classList.toggle("bg-primary", on);
+        mark.classList.toggle("border-gray-300", !on);
+        label.querySelector("[data-ds-dot]").classList.toggle("opacity-0", !on);
+        label
+          .querySelector("[data-ds-text]")
+          .classList.toggle("text-primary", on);
+        label
+          .querySelector("[data-ds-text]")
+          .classList.toggle("font-semibold", on);
+      });
+    }
+
+    function onOptionChange(question, fieldset, changed) {
+      const inputs = Array.from(fieldset.querySelectorAll("input"));
+      if (question.multiSelect && changed.checked) {
+        const changedIsExclusive = changed.dataset.exclusive === "true";
+        inputs.forEach((input) => {
+          if (input === changed) return;
+          // Exclusiva elegida → desmarcar el resto; otra elegida → desmarcar exclusivas.
+          if (changedIsExclusive || input.dataset.exclusive === "true") {
+            input.checked = false;
+          }
+        });
+      }
+      selected[question.id] = inputs
+        .filter((i) => i.checked)
+        .map((i) => i.value);
+      paintOptions(fieldset);
+      refreshSubmit();
+    }
+
+    function renderQuestion(question, index, total) {
+      const fieldset = el("fieldset", "space-y-3");
+      const legend = el("legend", "mb-4");
+      legend.appendChild(
+        el(
+          "span",
+          "block text-xs font-semibold text-primary uppercase tracking-wider mb-2",
+          `Pregunta ${index + 1} de ${total}`,
+        ),
+      );
+      legend.appendChild(
+        el(
+          "span",
+          "block text-lg md:text-xl font-bold text-gray-900 leading-snug",
+          question.text,
+        ),
+      );
+      if (question.multiSelect) {
+        legend.appendChild(
+          el(
+            "span",
+            "block text-sm text-gray-500 mt-1",
+            labels.multiSelectHint,
+          ),
+        );
+      }
+      fieldset.appendChild(legend);
+
+      const type = question.multiSelect ? "checkbox" : "radio";
+      const name = `ds-${question.id}`;
+
+      question.options.forEach((option) => {
+        const label = el(
+          "label",
+          "flex items-center gap-3 p-4 rounded-xl border-2 border-gray-200 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/40",
+        );
+        label.dataset.dsOption = "";
+
+        const input = document.createElement("input");
+        input.type = type;
+        input.name = name;
+        input.value = option.value;
+        input.className = "sr-only";
+        if (option.exclusive) input.dataset.exclusive = "true";
+        input.addEventListener("change", () =>
+          onOptionChange(question, fieldset, input),
+        );
+
+        const mark = el(
+          "span",
+          `${question.multiSelect ? "rounded-md" : "rounded-full"} w-5 h-5 border-2 border-gray-300 flex-shrink-0 flex items-center justify-center transition-colors`,
+        );
+        mark.dataset.dsMark = "";
+        mark.setAttribute("aria-hidden", "true");
+        const dot = el(
+          "span",
+          `${question.multiSelect ? "w-2.5 h-2.5 rounded-sm" : "w-2 h-2 rounded-full"} bg-white opacity-0 transition-opacity`,
+        );
+        dot.dataset.dsDot = "";
+        mark.appendChild(dot);
+
+        const text = el(
+          "span",
+          "text-base text-gray-800 transition-colors",
+          option.label,
+        );
+        text.dataset.dsText = "";
+
+        label.append(input, mark, text);
+        fieldset.appendChild(label);
+      });
+
+      return fieldset;
+    }
+
+    function renderForm() {
+      document.title = `${survey.title} — Oautos`;
+      $("[data-ds-title]").textContent = survey.title || "";
+      const messageEl = $("[data-ds-message]");
+      messageEl.textContent = survey.message || "";
+      messageEl.classList.toggle("hidden", !survey.message);
+
+      questionsEl.replaceChildren();
+      survey.questions.forEach((q, i) => {
+        selected[q.id] = [];
+        questionsEl.appendChild(renderQuestion(q, i, survey.questions.length));
+      });
+
+      submitBtn.textContent = survey.cta || labels.submitFallback;
+      refreshSubmit();
+      show(formEl);
+    }
+
+    function isComplete() {
+      return survey.questions.every((q) => (selected[q.id] || []).length > 0);
+    }
+
+    function refreshSubmit() {
+      submitBtn.disabled = submitting || !isComplete();
+    }
+
+    function setSubmitting(value) {
+      submitting = value;
+      submitBtn.textContent = value
+        ? labels.submitting
+        : survey.cta || labels.submitFallback;
+      submitBtn.setAttribute("aria-busy", value ? "true" : "false");
+      refreshSubmit();
+    }
+
+    function showFormError(text) {
+      formErrorEl.textContent = text;
+      formErrorEl.classList.remove("hidden");
+    }
+
+    // ─── POST: envío de respuestas ───────────────────────────────────────────
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (submitting || !isComplete()) return;
+
+      formErrorEl.classList.add("hidden");
+      setSubmitting(true);
+
+      // Solo los campos permitidos; los opcionales se omiten si no aplican.
+      const payload = {
+        sessionId,
+        answers: survey.questions.map((q) => ({
+          questionId: q.id,
+          values: selected[q.id],
+        })),
+      };
+      if (token) payload.token = token;
+      if (email) payload.email = email;
+      if (source) payload.source = source;
+
+      let res;
+      try {
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        setSubmitting(false);
+        showFormError(states.error.title);
+        return;
+      }
+
+      if (res.ok) {
+        showState("thanks");
+        return;
+      }
+
+      const body = await readBody(res);
+      logApiError("POST", res.status, body);
+
+      const key = stateForStatus(res.status);
+      if (
+        key === "alreadyAnswered" ||
+        key === "invalidLink" ||
+        key === "notFound"
+      ) {
+        showState(key);
+        return;
+      }
+
+      // 400, 429 y 5xx: se queda el formulario para reintentar con el mismo sessionId.
+      setSubmitting(false);
+      showFormError(states[key].title);
+    });
+
+    load();
+  })();
+</script>

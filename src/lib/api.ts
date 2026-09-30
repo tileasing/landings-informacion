@@ -35,6 +35,16 @@ export const COPA_OAUTOS_ENDPOINTS = {
   ranking: `${API_BASE}/api/copa-oautos/ranking`,
 } as const;
 
+// Encuestas dinámicas (/encuesta/[formId]).
+// La base se toma de PUBLIC_API_URL (ej. http://localhost:8888 en local);
+// si no está definida, se usa API_BASE.
+export const ENCUESTA_API_BASE: string =
+  import.meta.env.PUBLIC_API_URL || API_BASE;
+
+export const ENCUESTA_ENDPOINTS = {
+  base: `${ENCUESTA_API_BASE}/api/encuesta`,
+} as const;
+
 // Agrega más grupos de endpoints aquí cuando los necesites, por ejemplo:
 // export const COPA_ENDPOINTS = {
 //   ranking: `${API_BASE}/api/copa/ranking`,
